@@ -159,13 +159,11 @@ router.get('/singleSignon', (req, res) => {
 router.get('/', async (req, res) => {
   console.log('Callback ROOT recebido com parâmetros:', req.query);
   
-  // Se não há código, é uma requisição normal - redireciona para o frontend
   if (!req.query.code) {
     console.log('Sem código de autorização - redirecionando para frontend');
     return res.redirect('http://localhost:5173/intranet/login');
   }
   
-  // Se há código, processa o SSO
   const tokenRequest = {
     code: req.query.code,
     scopes: ['user.read'],
@@ -196,6 +194,16 @@ router.get('/', async (req, res) => {
       const user = rows[0];
       console.log('Usuário encontrado no banco:', user.email);
       
+      // ✅ BUSCAR DADOS DO OFFICE 365 INCLUINDO A FOTO
+      let office365Data = null;
+      try {
+        const token365 = await getAccessToken(); // Usa a função já existente
+        office365Data = await buscarUsuarioPorEmail(emailLogado, token365); // Usa a função já existente
+        console.log('Dados do Office 365 obtidos:', office365Data);
+      } catch (office365Error) {
+        console.warn('Erro ao buscar dados do Office 365:', office365Error);
+      }
+      
       // Gera o JWT token
       const token = jwt.sign(
         { id: user.id, email: user.email },
@@ -203,23 +211,29 @@ router.get('/', async (req, res) => {
         { expiresIn: '1d' }
       );
 
-      // Prepara dados do usuário
+      // ✅ PREPARA DADOS DO USUÁRIO COM FOTO DO OFFICE 365
       const userData = {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role,
-        photo: user.foto || null,
-        token: token
+        photo: office365Data?.photo || user.foto || null, // ← Prioriza foto do Office 365
+        token: token,
+        // ✅ Adiciona dados completos do Office 365
+        office365: office365Data ? {
+          displayName: office365Data.displayName,
+          jobTitle: office365Data.jobTitle,
+          department: office365Data.department,
+          mobilePhone: office365Data.mobilePhone,
+          businessPhones: office365Data.businessPhones,
+        } : null
       };
 
-      // Codifica os dados do usuário para passar na URL
       const encodedUserData = encodeURIComponent(JSON.stringify(userData));
 
       console.log('Redirecionando para o SSO callback do frontend');
       console.log('Dados do usuário que serão enviados:', userData);
       
-      // Redireciona para a aplicação principal com os dados do usuário
       res.redirect(`http://localhost:5173/intranet/sso-callback?user=${encodedUserData}`);
       
     } else {
@@ -230,7 +244,6 @@ router.get('/', async (req, res) => {
   } catch (error) {
     console.error('Erro detalhado no callback SSO:', error);
     
-    // Log mais detalhado do erro
     if (error.errorCode) {
       console.error('Código do erro:', error.errorCode);
       console.error('Mensagem do erro:', error.errorMessage);

@@ -10,6 +10,8 @@ import { showErrorToast, showSuccessToast } from "../components/ui/Toast";
 import { useWebSocket } from "../hooks/useWebSocket";
 import axios from "axios";
 
+const INACTIVITY_LIMIT = 5 * 60 * 1000; // 5 minutos (pode ajustar)
+
 interface AuthContextType {
   user: AuthUser | null;
   login: (
@@ -100,6 +102,36 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
     setIsLoading(false);
   }, []);
+
+  // Monitora inatividade do usuário
+  useEffect(() => {
+    if (!user) return; // só ativa se tiver usuário logado
+
+    let timer: NodeJS.Timeout;
+
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        console.log("⏰ Usuário inativo, forçando logout");
+        logout();
+      }, INACTIVITY_LIMIT);
+    };
+
+    // Eventos que contam como atividade
+    window.addEventListener("mousemove", resetTimer);
+    window.addEventListener("keydown", resetTimer);
+    window.addEventListener("click", resetTimer);
+
+    // Inicializa o timer
+    resetTimer();
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("mousemove", resetTimer);
+      window.removeEventListener("keydown", resetTimer);
+      window.removeEventListener("click", resetTimer);
+    };
+  }, [user]);
 
   const unreadCount = notifications.filter(
     (n) => !n.isRead && n.toUserId === user?.id

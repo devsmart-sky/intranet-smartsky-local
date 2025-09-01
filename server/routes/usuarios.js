@@ -163,7 +163,7 @@ router.post('/usuarios2', upload.single('photo'), async (req, res) => {
   }
 });
 
-// Rota para editar um usuário
+// Rota para atualizar um usuário
 router.put('/usuarios2/:id', upload.single('photo'), async (req, res) => {
   const { id } = req.params;
   const { name, email, role, status } = req.body;
